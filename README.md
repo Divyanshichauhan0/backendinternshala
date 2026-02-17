@@ -67,8 +67,7 @@ JWT_SECRET_KEY=replace_with_long_random_secret
 ```sql
 CREATE DATABASE IF NOT EXISTS backend_internshala;
 USE backend_internshala;
-SOURCE C:/Users/Divyanshi Chauhan/OneDrive/Desktop/backendinternshala/schema.sql;
-SOURCE C:/Users/Divyanshi Chauhan/OneDrive/Desktop/backendinternshala/seed.sql;
+run both .sql files with proper path 
 ```
 
 4. Run server:
