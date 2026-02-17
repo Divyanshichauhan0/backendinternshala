@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tasks</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 760px; margin: 28px auto; padding: 0 12px; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-top: 14px; }
+        input, textarea, button { width: 100%; margin-top: 8px; padding: 10px; box-sizing: border-box; }
+        button { cursor: pointer; }
+        .row { display: flex; gap: 8px; }
+        .row button { width: auto; }
+        .task { border: 1px solid #ececec; border-radius: 6px; padding: 10px; margin-top: 10px; }
+        .muted { color: #555; font-size: 13px; }
+        .hidden { display: none; }
+        #msg { margin-top: 8px; }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <div>
+            <h2>Tasks Dashboard</h2>
+            <div class="muted" id="who"></div>
+        </div>
+        <button style="width:auto" onclick="logout()">Logout</button>
+    </div>
+
+    <div class="card">
+        <h3>Create Task</h3>
+        <input id="title" placeholder="Task title" />
+        <textarea id="description" rows="3" placeholder="Task description"></textarea>
+        <button onclick="createTask()">Create</button>
+        <div id="msg" class="muted"></div>
+    </div>
+
+    <div class="card">
+        <div class="row">
+            <button onclick="loadTasks()">Refresh Tasks</button>
+        </div>
+        <div id="taskList"></div>
+    </div>
+
+    <script>
+        const API_BASE = "/api/v1";
+        const token = localStorage.getItem("token");
+        const role = localStorage.getItem("role") || "user";
+        const email = localStorage.getItem("email") || "";
+        const who = document.getElementById("who");
+        const msg = document.getElementById("msg");
+        const taskList = document.getElementById("taskList");
+
+        if (!token) {
+            window.location.href = "/";
+        }
+
+        who.textContent = `${email} (${role})`;
+
+        function setMessage(text, isError = false) {
+            msg.textContent = text;
+            msg.style.color = isError ? "#b00020" : "#0a5f2b";
+        }
+
+        function authHeaders() {
+            return {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
+            };
+        }
+
+        function logout() {
+            localStorage.removeItem("token");
+            localStorage.removeItem("role");
+            localStorage.removeItem("email");
+            window.location.href = "/";
+        }
+
+        async function createTask() {
+            const title = document.getElementById("title").value.trim();
+            const description = document.getElementById("description").value.trim();
+            const res = await fetch(`${API_BASE}/tasks`, {
+                method: "POST",
+                headers: authHeaders(),
+                body: JSON.stringify({ title, description })
+            });
+            const data = await res.json();
+            setMessage(data.message || data.error || "Done", !res.ok);
+            if (res.ok) {
+                document.getElementById("title").value = "";
+                document.getElementById("description").value = "";
+                loadTasks();
+            }
+        }
+
+        async function loadTasks() {
+            const res = await fetch(`${API_BASE}/tasks`, {
+                method: "GET",
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            if (res.status === 401) {
+                logout();
+                return;
+            }
+            const data = await res.json();
+            if (!res.ok) {
+                taskList.innerHTML = `<div class="muted">${data.error || "Could not load tasks"}</div>`;
+                return;
+            }
+            renderTasks(data);
+        }
+
+        function renderTasks(tasks) {
+            if (!Array.isArray(tasks) || tasks.length === 0) {
+                taskList.innerHTML = `<div class="muted">No tasks found.</div>`;
+                return;
+            }
+            taskList.innerHTML = tasks.map(task => {
+                const adminActions = role === "admin"
+                    ? `<div class="row">
+                            <button onclick="editTask(${task.id}, '${encodeText(task.title || "")}', '${encodeText(task.description || "")}')">Edit</button>
+                            <button onclick="deleteTask(${task.id})">Delete</button>
+                       </div>`
+                    : "";
+                return `
+                    <div class="task">
+                        <strong>${escapeHtml(task.title)}</strong>
+                        <div>${escapeHtml(task.description || "")}</div>
+                        <div class="muted">Task ID: ${task.id} | User ID: ${task.user_id}</div>
+                        ${adminActions}
+                    </div>
+                `;
+            }).join("");
+        }
+
+        async function deleteTask(taskId) {
+            const res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+                method: "DELETE",
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            const data = await res.json();
+            setMessage(data.message || data.error || "Done", !res.ok);
+            if (res.ok) loadTasks();
+        }
+
+        async function editTask(taskId, currentTitle, currentDescription) {
+            const title = prompt("New title", decodeText(currentTitle));
+            if (title === null) return;
+            const description = prompt("New description", decodeText(currentDescription));
+            if (description === null) return;
+            const res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+                method: "PUT",
+                headers: authHeaders(),
+                body: JSON.stringify({ title, description })
+            });
+            const data = await res.json();
+            setMessage(data.message || data.error || "Done", !res.ok);
+            if (res.ok) loadTasks();
+        }
+
+        function escapeHtml(value) {
+            return String(value)
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll("\"", "&quot;")
+                .replaceAll("'", "&#039;");
+        }
+
+        function encodeText(value) {
+            return encodeURIComponent(String(value));
+        }
+
+        function decodeText(value) {
+            return decodeURIComponent(value);
+        }
+
+        loadTasks();
+    </script>
+</body>
+</html>
